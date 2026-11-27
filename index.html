@@ -10,7 +10,63 @@
 :root{color-scheme:light dark;--bg:#f3f5ed;--panel:#fff;--ink:#182017;--muted:#5c6657;--accent:#d6f36d;--line:#dde3d5}
 @media(prefers-color-scheme:dark){:root{--bg:#111710;--panel:#20291e;--ink:#edf3e7;--muted:#b2bfa9;--line:#354331}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:24px}.card{max-width:440px;width:100%;padding:36px;border-radius:32px;background:var(--panel);border:1px solid var(--line)}.mark{width:72px;height:72px;border-radius:24px;background:var(--accent);display:grid;place-items:center;color:#26351a}h1{font-size:36px;line-height:1.1;letter-spacing:-1.6px;margin:24px 0 6px}p{color:var(--muted);margin:8px 0 24px}.button{display:block;text-align:center;background:var(--accent);color:#26351a;text-decoration:none;border-radius:16px;padding:13px 16px;font-weight:700}.button:focus-visible{outline:3px solid var(--ink);outline-offset:4px}small{display:block;color:var(--muted);margin-top:20px}
+.downloads{display:grid;gap:8px}.button.beta{background:transparent;border:1px solid var(--line);color:var(--ink)}.release-meta{color:var(--muted);font-size:12px;text-align:center;font-variant-numeric:tabular-nums}.release-meta:empty{display:none}.all-releases{text-align:center;font-size:13px;color:var(--muted);margin-top:4px;text-decoration:underline;text-underline-offset:3px}
 </style>
 </head>
-<body><main class="card"><div class="mark" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M9 4V3h6v1M8 10l1.5 1.5L12 9m1 2h3M8 15l1.5 1.5L12 14m1 2h3"/></svg></div><h1>BuyList</h1><strong>Список покупок</strong><p>Покупки, общие списки и история — в одном приложении.</p><a class="button" href="https://github.com/minemax777702/app/releases">Скачать для Android</a><small>Этот сайт также используется для безопасной привязки ключей доступа Android.</small></main></body>
+<body><main class="card"><div class="mark" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M9 4V3h6v1M8 10l1.5 1.5L12 9m1 2h3M8 15l1.5 1.5L12 14m1 2h3"/></svg></div><h1>BuyList</h1><strong>Список покупок</strong><p>Покупки, общие списки и история — в одном приложении.</p><section class="downloads" aria-label="Скачать приложение">
+<a class="button" href="https://github.com/minemax777702/app/releases/latest/download/app-release.apk">Скачать APK · Stable</a>
+<span id="stable-meta" class="release-meta" aria-live="polite"></span>
+<a id="beta-download" class="button beta" href="https://github.com/minemax777702/app/releases">Посмотреть Beta</a>
+<span id="beta-meta" class="release-meta" aria-live="polite"></span>
+<a class="all-releases" href="https://github.com/minemax777702/app/releases">Все версии</a>
+</section><small>Этот сайт также используется для безопасной привязки ключей доступа Android.</small></main><script>
+(() => {
+  'use strict';
+  const repo = 'minemax777702/app';
+  const api = 'https://api.github.com/repos/' + repo;
+  const apkName = 'app-release.apk';
+  const dateFormat = new Intl.DateTimeFormat('ru-RU', { day:'2-digit', month:'2-digit', year:'numeric' });
+  const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour:'2-digit', minute:'2-digit', hourCycle:'h23' });
+  const sizeFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+  const request = async (path) => {
+    const response = await fetch(api + path, { headers: { Accept: 'application/vnd.github+json' }, cache:'no-cache' });
+    if (!response.ok) throw new Error('Release API unavailable');
+    return response.json();
+  };
+  function releaseInfo(release, beta) {
+    if (!release || release.draft || release.prerelease !== beta || !release.published_at) return null;
+    const match = /^(stable|beta)-v(\d+\.\d+\.\d+)-(\d+)$/.exec(release.tag_name);
+    if (!match || (match[1] === 'beta') !== beta) return null;
+    const expected = 'https://github.com/' + repo + '/releases/download/' + release.tag_name + '/' + apkName;
+    const asset = release.assets?.find(item => item.name === apkName && item.state === 'uploaded' && item.browser_download_url === expected && item.size > 0);
+    if (!asset) return null;
+    const date = new Date(release.published_at);
+    if (Number.isNaN(date.getTime())) return null;
+    return { code: Number(match[3]), url: expected, version: match[2] + (beta ? '-beta.' + match[3] : ''), date, size: asset.size };
+  }
+  function metadata(info, beta) {
+    return [info.version, dateFormat.format(info.date) + (beta ? ' · ' + timeFormat.format(info.date) : ''), sizeFormat.format(info.size / 1000000) + ' МБ'].join(' · ');
+  }
+  request('/releases/latest').then(release => {
+    const info = releaseInfo(release, false);
+    if (info) document.getElementById('stable-meta').textContent = metadata(info, false);
+  }).catch(() => {}); // Stable direct URL remains usable even if GitHub API is rate limited.
+  async function latestBeta() {
+    for(let page=1;page<=10;page++){
+      const releases = await request('/releases?per_page=100&page='+page);
+      const best = releases.map(release => releaseInfo(release, true)).filter(Boolean).sort((a,b)=>b.code-a.code)[0];
+      if(best) return best;
+      if(releases.length < 100) return null;
+    }
+    return null;
+  }
+  latestBeta().then(info => {
+    if(!info) return;
+    const link = document.getElementById('beta-download');
+    link.href=info.url;
+    link.textContent='Скачать APK · Beta';
+    document.getElementById('beta-meta').textContent=metadata(info,true);
+  }).catch(() => {}); // Fall back to the release list instead of an outdated APK.
+})();
+</script></body>
 </html>
